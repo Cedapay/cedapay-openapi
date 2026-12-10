@@ -1,0 +1,111 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Cedapay API",
+    "version": "1.0.0",
+    "description": "Cedapay payment gateway and orchestration REST API. Accept card payments, mobile money, Open Banking, crypto and subscriptions. Full documentation: https://cedapay.com/docs",
+    "contact": { "name": "Cedapay Support", "email": "support@cedapay.com", "url": "https://cedapay.com/contact" }
+  },
+  "servers": [
+    { "url": "https://live.cedapay.com/functions/v1", "description": "Live" },
+    { "url": "https://sandbox.cedapay.com/functions/v1", "description": "Sandbox" }
+  ],
+  "security": [{ "ApiKeyAuth": [] }],
+  "components": {
+    "securitySchemes": {
+      "ApiKeyAuth": { "type": "apiKey", "in": "header", "name": "x-api-key", "description": "Secret key (sk_live_... or sk_test_...). Server-side only." }
+    },
+    "schemas": {
+      "Payment": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "description": "Canonical payment id — store this value." },
+          "reference": { "type": "string" },
+          "status": { "type": "string", "enum": ["pending", "pending_3ds", "completed", "failed", "cancelled", "refunded", "partially_refunded", "chargeback", "disputed"] },
+          "amount": { "type": "number" },
+          "currency": { "type": "string" },
+          "payment_method": { "type": "string" },
+          "customer_email": { "type": "string" },
+          "customer_name": { "type": "string" },
+          "failure_reason": { "type": "string", "nullable": true },
+          "created_at": { "type": "string", "format": "date-time" },
+          "updated_at": { "type": "string", "format": "date-time" }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "properties": { "error": { "type": "string" }, "message": { "type": "string" } }
+      }
+    }
+  },
+  "paths": {
+    "/create-payment": {
+      "post": {
+        "summary": "Create a payment",
+        "description": "Creates a payment and returns a hosted checkout URL.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["amount", "currency", "customer_email"],
+                "properties": {
+                  "amount": { "type": "number" },
+                  "currency": { "type": "string" },
+                  "customer_email": { "type": "string" },
+                  "customer_name": { "type": "string" },
+                  "reference": { "type": "string" },
+                  "callback_url": { "type": "string" },
+                  "metadata": { "type": "object", "additionalProperties": true }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Payment created",
+            "content": { "application/json": { "schema": { "allOf": [{ "$ref": "#/components/schemas/Payment" }, { "type": "object", "properties": { "checkout_url": { "type": "string" } } }] } } }
+          },
+          "400": { "description": "Validation error", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+        }
+      }
+    },
+    "/get-payment-status": {
+      "post": {
+        "summary": "Get payment status",
+        "description": "Authoritative payment state. Accepts payment_id, reference or session_token.",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "type": "object", "properties": { "payment_id": { "type": "string" }, "reference": { "type": "string" }, "session_token": { "type": "string" } } } } }
+        },
+        "responses": {
+          "200": { "description": "Payment", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Payment" } } } },
+          "404": { "description": "Not found", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+        }
+      }
+    },
+    "/list-transactions": {
+      "post": {
+        "summary": "List payments",
+        "requestBody": { "content": { "application/json": { "schema": { "type": "object", "properties": { "limit": { "type": "integer", "default": 50 }, "offset": { "type": "integer" }, "status": { "type": "string" }, "from": { "type": "string", "format": "date" }, "to": { "type": "string", "format": "date" } } } } } },
+        "responses": { "200": { "description": "Payments", "content": { "application/json": { "schema": { "type": "object", "properties": { "data": { "type": "array", "items": { "$ref": "#/components/schemas/Payment" } } } } } } } }
+      }
+    },
+    "/create-refund": {
+      "post": {
+        "summary": "Create a refund",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["payment_id"], "properties": { "payment_id": { "type": "string" }, "amount": { "type": "number" }, "reason": { "type": "string" } } } } } },
+        "responses": { "200": { "description": "Refund created (pending review)" } }
+      }
+    },
+    "/subscriptions-api": {
+      "post": {
+        "summary": "Manage subscriptions",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["action"], "properties": { "action": { "type": "string", "enum": ["create", "get", "list", "cancel", "pause", "resume"] }, "subscription_id": { "type": "string" }, "plan": { "type": "object", "additionalProperties": true }, "customer_email": { "type": "string" } } } } } },
+        "responses": { "200": { "description": "Subscription result" } }
+      }
+    }
+  }
+}
